@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>L–C–SW Resonant Switch · Live Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e11; --panel:#10171c; --panel2:#0c1216; --ink:#e9f0f4; --muted:#7e96a3;
+    --line:#1d2930; --accent:#36d399;
+    --vin:#3b82f6; --vc:#2ca02c; --il:#c0392b; --ctrl:#d4a017;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Mono",ui-monospace,monospace; line-height:1.5;
+    background-image:
+      linear-gradient(rgba(54,211,153,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(54,211,153,.035) 1px,transparent 1px);
+    background-size:26px 26px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:30px 22px 60px}
+  header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px}
+  .kicker{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--accent)}
+  h1{font-family:"Fraunces",serif;font-weight:600;font-size:clamp(28px,5vw,46px);
+     margin:6px 0 4px;letter-spacing:-.01em;line-height:1.04}
+  .sub{color:var(--muted);font-size:13px;max-width:62ch}
+  .readout{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .chip{border:1px solid var(--line);background:var(--panel2);border-radius:7px;
+        padding:7px 12px;font-size:12px;display:flex;gap:8px;align-items:center}
+  .chip b{color:var(--accent);font-weight:600}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .grid{display:grid;grid-template-columns:1fr;gap:22px}
+  @media(min-width:940px){.grid{grid-template-columns:minmax(0,420px) minmax(0,1fr)}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+        box-shadow:0 18px 40px -24px rgba(0,0,0,.8)}
+  .card-h{display:flex;justify-content:space-between;align-items:center;
+          padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .card-h .t{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .card-b{padding:16px;background:#f6f8f9}
+  .card-b svg,.card-b img{display:block;width:100%;height:auto;border-radius:6px}
+  .controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+            padding:14px 16px;border-bottom:1px solid var(--line)}
+  button.run{font-family:inherit;font-weight:600;font-size:13px;letter-spacing:.12em;
+    text-transform:uppercase;color:#04110b;background:var(--accent);
+    border:none;border-radius:8px;padding:11px 20px;cursor:pointer;
+    box-shadow:0 0 0 1px rgba(54,211,153,.5),0 0 22px -6px var(--accent);transition:.18s}
+  button.run:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--accent),0 0 30px -4px var(--accent)}
+  button.run:disabled{opacity:.5;cursor:wait;box-shadow:none;transform:none}
+  .status{font-size:12px;color:var(--muted)}
+  .status .live{color:var(--accent)}
+  .status .err{color:#ff6b6b}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-top:14px}
+  .legend span{display:flex;gap:7px;align-items:center}
+  .plot-wrap{padding:16px;background:#f6f8f9;min-height:240px;display:flex;align-items:center;justify-content:center}
+  .spinner{width:30px;height:30px;border:3px solid #cdd7dc;border-top-color:var(--accent);
+           border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hint{font-size:12px;color:var(--muted);margin-top:26px;border-top:1px solid var(--line);padding-top:16px}
+  code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Transient · DC step into undamped LC</div>
+    <h1>L&ndash;C&ndash;SW Resonant Switch</h1>
+    <p class="sub">A series V<sub>IN</sub>&ndash;SW&ndash;L&ndash;C loop. The switch is gated by a control voltage,
+       closing for exactly half a resonant period so it opens at a current zero-crossing &mdash;
+       charging the capacitor to twice the source voltage. The waveform below is computed live by
+       Python (NumPy + Matplotlib) running in your browser via Pyodide.</p>
+    <div class="readout">
+      <div class="chip"><span class="dot" style="background:var(--vin)"></span>V<sub>IN</sub>&nbsp;=&nbsp;<b>3 V</b></div>
+      <div class="chip">L&nbsp;=&nbsp;<b>1 mH</b></div>
+      <div class="chip">C&nbsp;=&nbsp;<b>1 &micro;F</b></div>
+      <div class="chip">f<sub>LC</sub>&nbsp;=&nbsp;<b id="r-flc">&mdash;</b></div>
+      <div class="chip">T&nbsp;=&nbsp;<b id="r-T">&mdash;</b></div>
+      <div class="chip">V<sub>C,peak</sub>&nbsp;=&nbsp;<b id="r-peak">&mdash;</b></div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-h"><span class="t">Schematic</span><span class="t" style="color:var(--accent)">static</span></div>
+      <div class="card-b">
+<svg viewBox="0 0 730 480" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif">
+  <!-- color code: VIN=blue #1565C0, Vc=green #2ca02c, iL=dark red #8B0000, SW ctrl=dark yellow #B8860B -->
+  <rect x="0" y="0" width="730" height="480" fill="#ffffff"/>
+  <text x="345" y="28" font-size="18" font-weight="bold" text-anchor="middle" fill="#222">Series L &#8211; C &#8211; SW circuit (DC source VIN)</text>
+
+  <!-- ===================== NEUTRAL WIRES ===================== -->
+  <g stroke="#333" stroke-width="2.6" fill="none" stroke-linecap="round">
+    <line x1="95" y1="235" x2="95" y2="330"/>   <!-- left below battery (GND side) -->
+    <line x1="250" y1="120" x2="360" y2="120"/> <!-- SW right node -> L -->
+    <line x1="560" y1="330" x2="95" y2="330"/>  <!-- bottom GND -->
+    <line x1="560" y1="221" x2="560" y2="330"/> <!-- cap bottom -> GND -->
+  </g>
+
+  <!-- ===================== VIN NET (blue) ===================== -->
+  <g stroke="#1565C0" stroke-width="3.2" fill="none" stroke-linecap="round">
+    <line x1="95" y1="120" x2="95" y2="190"/>   <!-- + terminal up to corner -->
+    <line x1="95" y1="120" x2="185" y2="120"/>  <!-- corner -> SW left node -->
+    <line x1="73" y1="192" x2="117" y2="192"/>  <!-- battery + plate (long) -->
+  </g>
+  <g stroke="#333" stroke-width="2.6">
+    <line x1="84" y1="205" x2="106" y2="205"/>
+    <line x1="73" y1="218" x2="117" y2="218"/>
+    <line x1="84" y1="231" x2="106" y2="231"/>
+  </g>
+  <text x="123" y="190" font-size="15" fill="#1565C0" font-weight="bold">+</text>
+  <text x="66" y="216" font-size="14" text-anchor="end" fill="#1565C0" font-weight="bold">VIN = 3 V</text>
+
+  <!-- ===================== INDUCTOR ===================== -->
+  <path d="M360,120 a12,12 0 0 1 24,0 a12,12 0 0 1 24,0 a12,12 0 0 1 24,0 a12,12 0 0 1 24,0"
+        stroke="#333" stroke-width="2.6" fill="none"/>
+  <text x="408" y="160" font-size="14" text-anchor="middle" fill="#222">L = 1 mH</text>
+
+  <!-- single current arrow i_L: horizontal, left->right, above the coil, not touching it -->
+  <line x1="360" y1="82" x2="452" y2="82" stroke="#8B0000" stroke-width="2.6" marker-end="url(#rarr)"/>
+  <text x="406" y="73" font-size="15" text-anchor="middle" fill="#8B0000" font-weight="bold">i_L</text>
+
+  <!-- ===================== Vc NET (green) ===================== -->
+  <g stroke="#2ca02c" stroke-width="3.4" fill="none" stroke-linecap="round">
+    <line x1="456" y1="120" x2="560" y2="120"/>
+    <line x1="560" y1="120" x2="560" y2="205"/>
+    <line x1="538" y1="205" x2="582" y2="205"/> <!-- top plate (Vc node) -->
+  </g>
+  <line x1="538" y1="221" x2="582" y2="221" stroke="#333" stroke-width="3.4"/> <!-- bottom plate (GND) -->
+  <text x="566" y="200" font-size="14" fill="#2ca02c" font-weight="bold">+</text>
+  <text x="590" y="245" font-size="14" fill="#222">C = 1 &#181;F</text>
+  <line x1="668" y1="205" x2="668" y2="330" stroke="#2ca02c" stroke-width="2" marker-start="url(#gup)" marker-end="url(#gdn)"/>
+  <text x="678" y="272" font-size="15" fill="#2ca02c" font-weight="bold">V_C</text>
+
+  <!-- ===================== SWITCH + control ===================== -->
+  <circle cx="185" cy="120" r="3.5" fill="#333"/>
+  <circle cx="250" cy="120" r="3.5" fill="#333"/>
+  <line x1="185" y1="120" x2="236" y2="100" stroke="#B8860B" stroke-width="3" stroke-linecap="round"/>
+  <text x="205" y="142" font-size="14" fill="#222">SW</text>
+  <line x1="210" y1="58" x2="210" y2="102" stroke="#B8860B" stroke-width="2.2" stroke-dasharray="5,4" marker-end="url(#yarr)"/>
+  <text x="218" y="50" font-size="13" fill="#B8860B" font-weight="bold">SW ctrl  (3 V = ON / 0 V = OFF)</text>
+
+  <!-- ===================== GROUND ===================== -->
+  <g stroke="#333" stroke-width="2.6">
+    <line x1="327" y1="330" x2="327" y2="352"/>
+    <line x1="309" y1="352" x2="345" y2="352"/>
+    <line x1="315" y1="359" x2="339" y2="359"/>
+    <line x1="321" y1="366" x2="333" y2="366"/>
+  </g>
+  <text x="352" y="362" font-size="13" fill="#222">GND</text>
+
+  <!-- ===================== LEGEND ===================== -->
+  <g font-size="13">
+    <rect x="92" y="388" width="330" height="80" rx="6" fill="#fafafa" stroke="#ccc"/>
+    <line x1="104" y1="404" x2="134" y2="404" stroke="#1565C0" stroke-width="3.2"/>
+    <text x="142" y="408" fill="#222">VIN  &#8212; DC source net (blue)</text>
+    <line x1="104" y1="424" x2="134" y2="424" stroke="#2ca02c" stroke-width="3.4"/>
+    <text x="142" y="428" fill="#222">V_C  &#8212; capacitor-voltage net (green)</text>
+    <line x1="104" y1="444" x2="130" y2="444" stroke="#8B0000" stroke-width="2.6" marker-end="url(#rarr)"/>
+    <text x="142" y="448" fill="#222">i_L  &#8212; loop current direction (dark red)</text>
+    <line x1="104" y1="462" x2="134" y2="462" stroke="#B8860B" stroke-width="3" stroke-dasharray="5,4"/>
+    <text x="142" y="466" fill="#222">SW control input (dark yellow)</text>
+  </g>
+
+  <defs>
+    <marker id="yarr" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#B8860B"/></marker>
+    <marker id="rarr" markerWidth="10" markerHeight="10" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#8B0000"/></marker>
+    <marker id="gup" markerWidth="9" markerHeight="9" refX="4.5" refY="2" orient="auto"><path d="M4.5,0 L9,8 L0,8 z" fill="#2ca02c"/></marker>
+    <marker id="gdn" markerWidth="9" markerHeight="9" refX="4.5" refY="7" orient="auto"><path d="M0,1 L9,1 L4.5,9 z" fill="#2ca02c"/></marker>
+  </defs>
+</svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">Waveform</span><span class="t" style="color:var(--accent)">live · pyodide</span></div>
+      <div class="controls">
+        <button class="run" id="runBtn">Run simulation</button>
+        <span class="status" id="status">Idle &mdash; press Run to load Python and simulate.</span>
+      </div>
+      <div class="plot-wrap" id="plotWrap">
+        <span class="status">Output appears here.</span>
+      </div>
+      <div style="padding:0 16px 16px;background:#f6f8f9">
+        <div class="legend" style="color:#5b6b73">
+          <span><span class="dot" style="background:var(--ctrl)"></span>SW control</span>
+          <span><span class="dot" style="background:var(--vin)"></span>V<sub>IN</sub></span>
+          <span><span class="dot" style="background:var(--vc)"></span>V<sub>C</sub></span>
+          <span><span class="dot" style="background:var(--il)"></span>i<sub>L</sub></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">This page runs the same model as <code>series_LC_switch.py</code> / <code>series_LC_switch.m</code>
+     (RK4 integration of i<sub>L</sub>&prime;=(V<sub>IN</sub>&minus;V<sub>C</sub>)/L, V<sub>C</sub>&prime;=i<sub>L</sub>/C, gated by the
+     switch). Requires an internet connection to fetch Pyodide from the CDN. First run downloads NumPy + Matplotlib and may take ~15&ndash;30 s.</p>
+</div>
+
+<!-- the simulation, in Python -->
+<script id="pysrc" type="text/x-python">
+import numpy as np, io, base64
+import matplotlib
+matplotlib.use("AGG")
+import matplotlib.pyplot as plt
+
+VIN, L, C = 3.0, 1e-3, 1e-6
+flc = 1.0/(2*np.pi*np.sqrt(L*C)); T = 1.0/flc
+t1, t2 = 1.0/(2*flc), 1.0/flc
+
+def f(t, x):
+    iL, Vc = x
+    closed = 1.0 if (t1 <= t <= t2) else 0.0
+    return np.array([closed*(VIN - Vc)/L, iL/C])
+
+N = 6000
+t = np.linspace(0, 1.5*T, N); h = t[1]-t[0]
+X = np.zeros((N, 2))
+for k in range(N-1):
+    tk, xk = t[k], X[k]
+    k1 = f(tk, xk); k2 = f(tk+h/2, xk+h/2*k1)
+    k3 = f(tk+h/2, xk+h/2*k2); k4 = f(tk+h, xk+h*k3)
+    X[k+1] = xk + h/6*(k1+2*k2+2*k3+k4)
+iL, Vc = X[:,0], X[:,1]
+Vctrl = np.where((t>=t1)&(t<=t2), 3.0, 0.0)
+Vsrc  = np.full_like(t, VIN)
+
+C_VIN, C_VC, C_IL, C_CTRL = "#1565C0", "#2ca02c", "#8B0000", "#B8860B"
+tu, m1, m2 = t*1e6, t1*1e6, t2*1e6
+fig, ax = plt.subplots(3, 1, figsize=(8, 6.6)); fig.patch.set_facecolor("white")
+
+ax[0].plot(tu, Vctrl, color=C_CTRL, lw=2); ax[0].set_ylim(-0.5, 3.5)
+ax[0].set_ylabel("Vctrl [V]")
+ax[0].set_title("Switch control voltage  (3 V = ON, 0 V = OFF)", color=C_CTRL)
+
+ax[1].plot(tu, Vsrc, color=C_VIN, lw=2, label="VIN (source)")
+ax[1].plot(tu, Vc,   color=C_VC,  lw=2, label="Vc (capacitor)")
+ax[1].axhline(2*VIN, color="k", ls="--", lw=1); ax[1].set_ylim(-1, 7)
+ax[1].text(3, 2*VIN+0.35, "peak = 2*VIN = %g V" % (2*VIN))
+ax[1].set_ylabel("voltage [V]"); ax[1].legend(loc="center right")
+ax[1].set_title("VIN (blue) overlaid with capacitor voltage Vc (green)")
+
+ax[2].plot(tu, iL*1e3, color=C_IL, lw=2); ax[2].axhline(0, color="k", lw=1)
+ax[2].set_xlabel("Time [us]"); ax[2].set_ylabel("iL [mA]")
+ax[2].set_title("Loop current  (iL = 0 at both switch events: zero-current switching)", color=C_IL)
+
+for a in ax:
+    a.axvline(m1, color="k", ls=":", lw=1); a.axvline(m2, color="k", ls=":", lw=1)
+    a.set_xlim(0, tu.max()); a.grid(True, alpha=0.4)
+fig.tight_layout()
+
+buf = io.BytesIO(); fig.savefig(buf, format="png", dpi=120); buf.seek(0)
+img_b64 = base64.b64encode(buf.read()).decode("ascii")
+vc_peak = float(np.max(Vc))
+import json
+json.dumps({"img": img_b64, "flc": flc, "T": T, "peak": vc_peak})
+</script>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+<script>
+  const btn = document.getElementById("runBtn");
+  const statusEl = document.getElementById("status");
+  const plotWrap = document.getElementById("plotWrap");
+  let pyodide = null;
+
+  function setStatus(html, cls){ statusEl.innerHTML = '<span class="'+(cls||"")+'">'+html+'</span>'; }
+
+  async function ensurePyodide(){
+    if (pyodide) return pyodide;
+    setStatus("Loading Pyodide runtime&hellip;", "live");
+    pyodide = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/" });
+    setStatus("Loading NumPy + Matplotlib&hellip;", "live");
+    await pyodide.loadPackage(["numpy", "matplotlib"]);
+    return pyodide;
+  }
+
+  async function run(){
+    btn.disabled = true;
+    plotWrap.innerHTML = '<div class="spinner"></div>';
+    try{
+      const py = await ensurePyodide();
+      setStatus("Running simulation&hellip;", "live");
+      const code = document.getElementById("pysrc").textContent;
+      const out = await py.runPythonAsync(code);
+      const res = JSON.parse(out);
+      const img = new Image();
+      img.alt = "Vc / iL / control waveform";
+      img.src = "data:image/png;base64," + res.img;
+      plotWrap.innerHTML = "";
+      plotWrap.appendChild(img);
+      document.getElementById("r-flc").textContent  = res.flc.toFixed(0) + " Hz";
+      document.getElementById("r-T").textContent     = (res.T*1e6).toFixed(1) + " \u00B5s";
+      document.getElementById("r-peak").textContent  = res.peak.toFixed(2) + " V";
+      setStatus("Done \u2014 V<sub>C</sub> reaches " + res.peak.toFixed(2) + " V (= 2&times;V<sub>IN</sub>).", "live");
+    }catch(e){
+      console.error(e);
+      plotWrap.innerHTML = '<span class="status err">Simulation failed.</span>';
+      setStatus("Error: " + (e && e.message ? e.message : e) + " (check your internet connection for the Pyodide CDN).", "err");
+    }finally{
+      btn.disabled = false;
+    }
+  }
+  btn.addEventListener("click", run);
+</script>
+</body>
+</html>
